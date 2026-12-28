@@ -2,7 +2,7 @@
 
 Official JavaScript/TypeScript client for the [Deskwoot](https://deskwoot.com) API.
 
-**Deskwoot** is an AI-powered customer support platform with a multi-channel inbox (email, live chat, WhatsApp, Telegram, Instagram, Facebook, X, LINE, SMS), AI chatbot, AI copilot, help center, automation engine, and integrations with Shopify, Stripe, WooCommerce, and more. This package is the API client for building custom integrations on top of Deskwoot.
+**Deskwoot** is an AI customer support platform with one shared inbox for 13 channels: live chat, email, WhatsApp, Telegram, LINE, SMS, X, Microsoft Teams, Discord, Facebook Messenger, Instagram, phone through 3CX, and a REST API for your own channels (Enterprise plan). It also has an AI chatbot, AI copilot, help center, automation engine, and integrations with Shopify, Stripe, WooCommerce, and more. AI is included in the paid plans, and you don't need an API key from an AI provider. This package is the API client for building custom integrations on top of Deskwoot.
 
 > Not sure what Deskwoot is? Check out [deskwoot.com](https://deskwoot.com) to see the full platform.
 
@@ -44,18 +44,18 @@ const contact = await client.createContact({
 |----------|---------|
 | Conversations | list, get, create, update, bulk actions |
 | Messages | list, send (text/html, private notes, cc/bcc) |
-| Contacts | list, get, create, update, delete, merge |
-| Inboxes | list, get, create, update, delete |
-| Labels | list, create, update, delete, add/remove from conversations |
-| Teams | list, create, update, delete, add/remove members |
-| Agents | list, invite, update, remove |
-| Canned Responses | list, create, update, delete |
-| Automation Rules | list, create, update, delete |
-| Webhooks | list (create, change and delete them in the dashboard) |
+| Contacts | list, get, create, update (delete and merge them in the dashboard) |
+| Inboxes | list, get, create for email and live chat (set up other channels, change and delete inboxes in the dashboard) |
+| Labels | list, add/remove from conversations (create, change and delete them in the dashboard) |
+| Teams | list (create, change and delete them and their members in the dashboard) |
+| Agents | list (invite, change and remove them in the dashboard) |
+| Canned Responses | list (create, change and delete them in the dashboard) |
+| Automation Rules | list, create (change and delete them in the dashboard) |
+| Webhooks | list, only with an administrator's token (create, change and delete them in the dashboard) |
 
 ## Authentication
 
-Generate an API token in your Deskwoot dashboard under **Settings > API Tokens**.
+The REST API is part of the Enterprise plan, and the free trial includes it. Generate an API token in your Deskwoot dashboard under **Settings > API Tokens**.
 
 ```typescript
 const client = new Deskwoot({
@@ -75,7 +75,7 @@ try {
 } catch (err) {
   if (err instanceof DeskwootError) {
     console.log(err.status); // 404
-    console.log(err.message); // "Not found"
+    console.log(err.message); // "Conversation not found"
   }
 }
 ```
@@ -121,7 +121,7 @@ const contacts = await client.listContacts({
 
 ### Webhooks
 
-Create, change and delete webhooks in your Deskwoot dashboard under **Settings > Webhooks**. The webhook's secret is shown once, right after you create it, so copy it then. An API token can list the webhooks of your workspace:
+Create, change and delete webhooks in your Deskwoot dashboard under **Settings > Webhooks**. The webhook's secret is shown once, right after you create it, so copy it then. An administrator's API token can list the webhooks of your workspace:
 
 ```typescript
 const webhooks = await client.listWebhooks();

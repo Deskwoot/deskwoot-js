@@ -10,26 +10,35 @@ https://api.deskwoot.com/v1
 
 ## Authentication
 
-Bearer token authentication. Generate tokens in **Settings > API Tokens** (Enterprise plan).
+Bearer token authentication. The REST API is part of the Enterprise plan, and the free trial includes it. Generate tokens in **Settings > API Tokens**.
 
 ```
 Authorization: Bearer dw_your_api_token_here
 ```
+
+A token acts as the member who created it: it has that member's permissions and sees the conversations that member sees.
 
 ### Scopes
 
 | Scope | Description |
 |-------|-------------|
 | `read` | Read access to all resources |
-| `write` | Write access to all resources |
+| `write` | Write access to all resources, except `inbound:ingest` |
 | `contacts:read` | Read contacts only |
-| `contacts:write` | Create/update/delete contacts |
+| `contacts:write` | Create and update contacts |
 | `conversations:read` | Read conversations and messages |
-| `conversations:write` | Create/update conversations and messages |
+| `conversations:write` | Create and update conversations, send messages |
+| `help_center:read` | Read portals, articles and categories |
+| `help_center:write` | Create and update portals, articles and categories |
+| `fynn:read` | Read the setup of Fynn, the AI bot |
+| `fynn:write` | Set up Fynn |
+| `deployments:read` | Read the latest deploys your CI reported |
+| `deployments:write` | Report a deploy from your CI |
+| `inbound:ingest` | Send incoming customer messages into a REST API inbox |
 
 ## Rate Limits
 
-60 requests per minute per token. `429` response when exceeded.
+Every token has a request budget per minute, and all tokens of a workspace together have one too. Past it the answer is `429` with a `Retry-After` header in seconds. Messages to customers also have a daily limit.
 
 ---
 
@@ -45,13 +54,13 @@ Query parameters:
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `status` | string | `OPEN`, `PENDING`, `RESOLVED`, `SNOOZED` |
+| `status` | string | `OPEN`, `PENDING`, `RESOLVED`, `SNOOZED`, comma separated, or `ALL` (default: `OPEN,PENDING`) |
 | `assignee_id` | string | Filter by assigned agent |
 | `team_id` | string | Filter by team |
 | `inbox_id` | string | Filter by inbox |
 | `label_id` | string | Filter by label |
 | `page` | number | Page number (default: 1) |
-| `pageSize` | number | Items per page (max: 100) |
+| `pageSize` | number | Items per page (default: 25, max: 100) |
 
 ### Get conversation
 
@@ -69,12 +78,11 @@ POST /v1/accounts/{accountId}/conversations
 {
   "inboxId": "inbox-id",
   "contactId": "contact-id",
-  "message": "Initial message content",
-  "status": "OPEN",
-  "assigneeId": "agent-id",
-  "teamId": "team-id"
+  "content": "Initial message content"
 }
 ```
+
+The answer holds `conversationId` and `messageId`. Set the status, agent or team with "Update conversation".
 
 ### Update conversation
 
@@ -106,7 +114,11 @@ POST /v1/accounts/{accountId}/conversations/bulk
 }
 ```
 
-Actions: `change_status`, `assign_agent`, `assign_team`, `change_priority`, `add_label`, `mute`, `unmute`, `mark_unread`, `snooze`, `delete`
+At most 500 conversations per request.
+
+Actions: `change_status`, `set_ticket_status`, `set_category`, `assign_agent`, `assign_team`, `change_priority`, `add_label`, `mute`, `unmute`, `mark_unread`, `snooze`
+
+Delete conversations in the dashboard.
 
 ---
 
@@ -127,7 +139,6 @@ POST /v1/conversations/{conversationId}/messages
 ```json
 {
   "content": "Your message here",
-  "messageType": "OUTGOING",
   "contentType": "TEXT",
   "private": false,
   "cc": ["cc@example.com"],
@@ -135,13 +146,15 @@ POST /v1/conversations/{conversationId}/messages
 }
 ```
 
+`contentType` is `TEXT` or `HTML`. With `private` set to `true`, only your team sees the message.
+
 ### Upload attachment
 
 ```
 POST /v1/conversations/{conversationId}/attachments
 ```
 
-Multipart form data. Max 10MB. Supported: images, videos, audio, documents.
+Multipart form data. Repeat the field `file` to send up to 10 files with one message, 10 MB per file and 20 MB in total. Supported: images, videos, audio, documents.
 
 ### Manage labels
 
@@ -168,8 +181,8 @@ GET /v1/accounts/{accountId}/contacts
 |-----------|------|-------------|
 | `search` | string | Search by name, email, phone |
 | `segment` | string | `active-7d`, `active-30d`, `no-email`, `has-email`, `has-phone`, `new` |
-| `page` | number | Page number |
-| `pageSize` | number | Items per page |
+| `page` | number | Page number (default: 1) |
+| `pageSize` | number | Items per page (default: 25, max: 100) |
 
 ### Create contact
 
@@ -183,10 +196,12 @@ POST /v1/accounts/{accountId}/contacts
   "email": "jane@example.com",
   "phone": "+1234567890",
   "company": "Acme Inc",
-  "location": "New York",
+  "city": "New York",
   "customAttributes": { "plan": "enterprise" }
 }
 ```
+
+A contact needs a name or an email.
 
 ### Update contact
 
@@ -194,24 +209,7 @@ POST /v1/accounts/{accountId}/contacts
 PATCH /v1/accounts/{accountId}/contacts/{contactId}
 ```
 
-### Delete contact
-
-```
-DELETE /v1/accounts/{accountId}/contacts/{contactId}
-```
-
-### Merge contacts
-
-```
-POST /v1/accounts/{accountId}/contacts/merge
-```
-
-```json
-{
-  "primaryContactId": "keep-this-id",
-  "secondaryContactId": "merge-into-primary"
-}
-```
+Delete and merge contacts in the dashboard.
 
 ---
 
@@ -237,73 +235,49 @@ POST /v1/accounts/{accountId}/inboxes
 }
 ```
 
-Channel types: `EMAIL`, `WEBCHAT`, `TELEGRAM`, `WHATSAPP`, `FACEBOOK`, `INSTAGRAM`, `TWITTER`, `SMS`, `LINE`
+Channel types: `EMAIL`, `WEBSITE` (live chat)
 
-### Update / Delete inbox
-
-```
-PATCH /v1/accounts/{accountId}/inboxes/{inboxId}
-DELETE /v1/accounts/{accountId}/inboxes/{inboxId}
-```
+Set up other channels, change and delete inboxes in the dashboard.
 
 ---
 
 ## Labels
 
 ```
-GET    /v1/accounts/{accountId}/labels
-POST   /v1/accounts/{accountId}/labels
-PATCH  /v1/accounts/{accountId}/labels/{labelId}
-DELETE /v1/accounts/{accountId}/labels/{labelId}
+GET /v1/accounts/{accountId}/labels
 ```
 
-```json
-{
-  "title": "VIP",
-  "color": "#FF5733",
-  "description": "High-priority customers"
-}
-```
+Create, change and delete labels in the dashboard.
 
 ---
 
 ## Teams
 
 ```
-GET    /v1/accounts/{accountId}/teams
-POST   /v1/accounts/{accountId}/teams
-PATCH  /v1/accounts/{accountId}/teams/{teamId}
-DELETE /v1/accounts/{accountId}/teams/{teamId}
+GET /v1/accounts/{accountId}/teams
 ```
 
-### Manage members
-
-```
-POST   /v1/accounts/{accountId}/teams/{teamId}/members   { "agentId": "..." }
-DELETE /v1/accounts/{accountId}/teams/{teamId}/members   { "agentId": "..." }
-```
+Create, change and delete teams and their members in the dashboard.
 
 ---
 
 ## Agents
 
 ```
-GET    /v1/accounts/{accountId}/agents
-POST   /v1/accounts/{accountId}/agents                   { "email": "...", "role": "agent" }
-PATCH  /v1/accounts/{accountId}/agents/{agentId}          { "role": "admin" }
-DELETE /v1/accounts/{accountId}/agents/{agentId}
+GET /v1/accounts/{accountId}/agents
 ```
+
+Invite, change and remove agents in the dashboard.
 
 ---
 
 ## Canned Responses
 
 ```
-GET    /v1/accounts/{accountId}/canned-responses
-POST   /v1/accounts/{accountId}/canned-responses          { "shortCode": "thanks", "content": "Thank you!" }
-PATCH  /v1/accounts/{accountId}/canned-responses/{id}
-DELETE /v1/accounts/{accountId}/canned-responses/{id}
+GET /v1/accounts/{accountId}/canned-responses
 ```
+
+Create, change and delete canned responses in the dashboard.
 
 ---
 
@@ -312,18 +286,18 @@ DELETE /v1/accounts/{accountId}/canned-responses/{id}
 ```
 GET    /v1/accounts/{accountId}/automation-rules
 POST   /v1/accounts/{accountId}/automation-rules
-PATCH  /v1/accounts/{accountId}/automation-rules/{ruleId}
-DELETE /v1/accounts/{accountId}/automation-rules/{ruleId}
 ```
 
 ```json
 {
-  "name": "Auto-assign billing tickets",
+  "name": "Assign billing conversations",
   "eventName": "CONVERSATION_CREATED",
-  "conditions": { "subject": { "contains": "billing" } },
-  "actions": [{ "type": "assign_team", "value": "billing-team-id" }]
+  "conditions": [{ "attribute": "content", "operator": "contains", "value": "billing" }],
+  "actions": [{ "actionName": "assign_team", "actionParams": "billing-team-id" }]
 }
 ```
+
+Change and delete automation rules in the dashboard.
 
 ---
 
@@ -333,7 +307,7 @@ DELETE /v1/accounts/{accountId}/automation-rules/{ruleId}
 GET    /v1/accounts/{accountId}/webhooks
 ```
 
-Webhooks are created, changed and deleted in the dashboard under **Settings > Webhooks**, not with an API token. The secret is shown once, right after you create the webhook.
+The list needs the token of an administrator. Webhooks are created, changed and deleted in the dashboard under **Settings > Webhooks**, not with an API token. The secret is shown once, right after you create the webhook.
 
 Webhook payloads include `X-Deskwoot-Signature` header (HMAC-SHA256).
 
@@ -342,12 +316,15 @@ Webhook payloads include `X-Deskwoot-Signature` header (HMAC-SHA256).
 ## Bots & AI
 
 ```
-GET    /v1/accounts/{accountId}/bots
-POST   /v1/accounts/{accountId}/bots
+GET    /v1/accounts/{accountId}/fynn/settings
 PATCH  /v1/accounts/{accountId}/bots/{botId}
-DELETE /v1/accounts/{accountId}/bots/{botId}
-POST   /v1/accounts/{accountId}/bots/test
 ```
+
+```json
+{ "replyLength": "SHORT", "botTone": "casual" }
+```
+
+The first call reads Fynn's settings, the second changes them. Create, test and delete bots in the dashboard.
 
 ### Training Sources
 
@@ -374,12 +351,7 @@ GET /v1/public/portals/{portalSlug}/articles/{articleSlug}
 
 ## Account
 
-```
-GET   /v1/accounts/{accountId}/settings
-PATCH /v1/accounts/{accountId}/settings
-GET   /v1/accounts/{accountId}/billing
-GET   /v1/accounts/{accountId}/audit-logs
-```
+See and change account settings, billing and audit logs in the dashboard.
 
 ---
 
@@ -389,12 +361,12 @@ GET   /v1/accounts/{accountId}/audit-logs
 |------|-------------|
 | `200` | Success |
 | `201` | Resource created |
-| `204` | Deleted |
 | `400` | Invalid parameters |
 | `401` | Missing or invalid token |
-| `403` | Insufficient permissions |
+| `402` | No AI conversations left for a message to a customer |
+| `403` | Missing scope or permission, or not in your plan |
 | `404` | Resource not found |
-| `409` | Duplicate resource |
+| `409` | Duplicate resource or conflict |
 | `429` | Rate limit exceeded |
 | `500` | Server error |
 

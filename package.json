@@ -7,7 +7,9 @@
   "files": ["dist"],
   "scripts": {
     "build": "tsc",
-    "prepublishOnly": "npm run build"
+    "prepare": "npm run build",
+    "test": "npm run build && node --test test/client.test.mjs",
+    "prepublishOnly": "npm test"
   },
   "keywords": [
     "deskwoot",
@@ -26,7 +28,7 @@
   "homepage": "https://github.com/Deskwoot/deskwoot-js",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Deskwoot/deskwoot-js.git"
+    "url": "git+https://github.com/Deskwoot/deskwoot-js.git"
   },
   "bugs": {
     "url": "https://github.com/Deskwoot/deskwoot-js/issues"

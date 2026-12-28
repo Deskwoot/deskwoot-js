@@ -2,15 +2,23 @@ import type {
   DeskwootConfig,
   Conversation,
   ConversationFilters,
+  ConversationPriority,
+  ConversationStatus,
+  CreatedConversation,
   BulkAction,
+  BulkActionResult,
   Message,
   Contact,
   ContactFilters,
   Inbox,
+  InboxSetup,
   Label,
   Team,
   CannedResponse,
   Agent,
+  AutomationAction,
+  AutomationCondition,
+  AutomationEvent,
   AutomationRule,
   Webhook,
 } from "./types";
@@ -40,12 +48,12 @@ export class Deskwoot {
     });
 
     if (!res.ok) {
-      const error = await res.json().catch(() => ({ error: res.statusText }));
-      throw new DeskwootError(res.status, error.error || res.statusText);
+      const error = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new DeskwootError(res.status, error?.error || res.statusText);
     }
 
     if (res.status === 204) return undefined as T;
-    return res.json();
+    return (await res.json()) as T;
   }
 
   private get basePath() {
@@ -66,27 +74,26 @@ export class Deskwoot {
     if (filters?.page) params.set("page", String(filters.page));
     if (filters?.pageSize) params.set("pageSize", String(filters.pageSize));
     const qs = params.toString();
-    return this.request("GET", `${this.basePath}/conversations${qs ? `?${qs}` : ""}`);
+    const res = await this.request<{ data: Conversation[] }>("GET", `${this.basePath}/conversations${qs ? `?${qs}` : ""}`);
+    return res.data;
   }
 
   async getConversation(conversationId: string): Promise<Conversation> {
     return this.request("GET", `/conversations/${conversationId}`);
   }
 
+  // Set the status, agent or team afterwards with updateConversation.
   async createConversation(data: {
     inboxId: string;
     contactId: string;
-    message: string;
-    status?: string;
-    assigneeId?: string;
-    teamId?: string;
-  }): Promise<Conversation> {
+    content: string;
+  }): Promise<CreatedConversation> {
     return this.request("POST", `${this.basePath}/conversations`, data);
   }
 
   async updateConversation(conversationId: string, data: {
-    status?: string;
-    priority?: string;
+    status?: ConversationStatus;
+    priority?: ConversationPriority | null;
     assigneeId?: string | null;
     teamId?: string | null;
     muted?: boolean;
@@ -94,7 +101,8 @@ export class Deskwoot {
     return this.request("PATCH", `/conversations/${conversationId}`, data);
   }
 
-  async bulkConversationAction(action: BulkAction): Promise<void> {
+  // Conversations are deleted in the dashboard.
+  async bulkConversationAction(action: BulkAction): Promise<BulkActionResult> {
     return this.request("POST", `${this.basePath}/conversations/bulk`, action);
   }
 
@@ -108,7 +116,7 @@ export class Deskwoot {
 
   async sendMessage(conversationId: string, data: {
     content: string;
-    messageType?: "OUTGOING" | "INCOMING";
+    messageType?: "OUTGOING";
     contentType?: "TEXT" | "HTML";
     private?: boolean;
     cc?: string[];
@@ -121,6 +129,7 @@ export class Deskwoot {
   // Contacts
   // =========================================================================
 
+  // Contacts are deleted and merged in the dashboard.
   async listContacts(filters?: ContactFilters): Promise<Contact[]> {
     const params = new URLSearchParams();
     if (filters?.search) params.set("search", filters.search);
@@ -128,19 +137,22 @@ export class Deskwoot {
     if (filters?.page) params.set("page", String(filters.page));
     if (filters?.pageSize) params.set("pageSize", String(filters.pageSize));
     const qs = params.toString();
-    return this.request("GET", `${this.basePath}/contacts${qs ? `?${qs}` : ""}`);
+    const res = await this.request<{ contacts: Contact[] }>("GET", `${this.basePath}/contacts${qs ? `?${qs}` : ""}`);
+    return res.contacts;
   }
 
   async getContact(contactId: string): Promise<Contact> {
     return this.request("GET", `${this.basePath}/contacts/${contactId}`);
   }
 
+  // A contact needs a name or an email.
   async createContact(data: {
     name?: string;
     email?: string;
     phone?: string;
     company?: string;
-    location?: string;
+    city?: string;
+    country?: string;
     description?: string;
     customAttributes?: Record<string, unknown>;
   }): Promise<Contact> {
@@ -153,170 +165,113 @@ export class Deskwoot {
     phone: string;
     company: string;
     location: string;
+    city: string;
+    country: string;
     description: string;
     customAttributes: Record<string, unknown>;
   }>): Promise<Contact> {
     return this.request("PATCH", `${this.basePath}/contacts/${contactId}`, data);
   }
 
-  async deleteContact(contactId: string): Promise<void> {
-    return this.request("DELETE", `${this.basePath}/contacts/${contactId}`);
-  }
-
-  async mergeContacts(primaryId: string, secondaryId: string): Promise<Contact> {
-    return this.request("POST", `${this.basePath}/contacts/merge`, {
-      primaryContactId: primaryId,
-      secondaryContactId: secondaryId,
-    });
-  }
-
   // =========================================================================
   // Inboxes
   // =========================================================================
 
+  // Other channels are set up, and inboxes changed and deleted, in the dashboard.
   async listInboxes(): Promise<Inbox[]> {
     return this.request("GET", `${this.basePath}/inboxes`);
   }
 
-  async getInbox(inboxId: string): Promise<Inbox> {
+  async getInbox(inboxId: string): Promise<InboxSetup> {
     return this.request("GET", `${this.basePath}/inboxes/${inboxId}`);
   }
 
   async createInbox(data: {
     name: string;
-    channelType: string;
+    channelType: "EMAIL" | "WEBSITE";
     emailAddress?: string;
   }): Promise<Inbox> {
     return this.request("POST", `${this.basePath}/inboxes`, data);
-  }
-
-  async updateInbox(inboxId: string, data: Partial<Inbox>): Promise<Inbox> {
-    return this.request("PATCH", `${this.basePath}/inboxes/${inboxId}`, data);
-  }
-
-  async deleteInbox(inboxId: string): Promise<void> {
-    return this.request("DELETE", `${this.basePath}/inboxes/${inboxId}`);
   }
 
   // =========================================================================
   // Labels
   // =========================================================================
 
+  // Labels are created, changed and deleted in the dashboard.
   async listLabels(): Promise<Label[]> {
     return this.request("GET", `${this.basePath}/labels`);
   }
 
-  async createLabel(data: { title: string; color?: string; description?: string }): Promise<Label> {
-    return this.request("POST", `${this.basePath}/labels`, data);
-  }
-
-  async updateLabel(labelId: string, data: Partial<Label>): Promise<Label> {
-    return this.request("PATCH", `${this.basePath}/labels/${labelId}`, data);
-  }
-
-  async deleteLabel(labelId: string): Promise<void> {
-    return this.request("DELETE", `${this.basePath}/labels/${labelId}`);
-  }
-
   async addLabelToConversation(conversationId: string, labelId: string): Promise<void> {
-    return this.request("POST", `/conversations/${conversationId}/labels`, { labelId });
+    await this.request("POST", `/conversations/${conversationId}/labels`, { labelId });
   }
 
   async removeLabelFromConversation(conversationId: string, labelId: string): Promise<void> {
-    return this.request("DELETE", `/conversations/${conversationId}/labels`, { labelId });
+    await this.request("DELETE", `/conversations/${conversationId}/labels`, { labelId });
   }
 
   // =========================================================================
   // Teams
   // =========================================================================
 
+  // Teams and their members are changed in the dashboard.
   async listTeams(): Promise<Team[]> {
     return this.request("GET", `${this.basePath}/teams`);
-  }
-
-  async createTeam(data: { name: string; description?: string; allowAutoAssign?: boolean }): Promise<Team> {
-    return this.request("POST", `${this.basePath}/teams`, data);
-  }
-
-  async updateTeam(teamId: string, data: Partial<Team>): Promise<Team> {
-    return this.request("PATCH", `${this.basePath}/teams/${teamId}`, data);
-  }
-
-  async deleteTeam(teamId: string): Promise<void> {
-    return this.request("DELETE", `${this.basePath}/teams/${teamId}`);
-  }
-
-  async addTeamMember(teamId: string, agentId: string): Promise<void> {
-    return this.request("POST", `${this.basePath}/teams/${teamId}/members`, { agentId });
-  }
-
-  async removeTeamMember(teamId: string, agentId: string): Promise<void> {
-    return this.request("DELETE", `${this.basePath}/teams/${teamId}/members`, { agentId });
   }
 
   // =========================================================================
   // Agents
   // =========================================================================
 
+  // Agents are invited, changed and removed in the dashboard.
   async listAgents(): Promise<Agent[]> {
-    return this.request("GET", `${this.basePath}/agents`);
-  }
-
-  async inviteAgent(data: { email: string; role?: string }): Promise<Agent> {
-    return this.request("POST", `${this.basePath}/agents`, data);
-  }
-
-  async updateAgent(agentId: string, data: { role?: string }): Promise<Agent> {
-    return this.request("PATCH", `${this.basePath}/agents/${agentId}`, data);
-  }
-
-  async removeAgent(agentId: string): Promise<void> {
-    return this.request("DELETE", `${this.basePath}/agents/${agentId}`);
+    const res = await this.request<{
+      agents: Array<{
+        userId: string;
+        role: Agent["role"];
+        availability?: Agent["availability"];
+        createdAt: string;
+        user: { name?: string | null; email: string };
+      }>;
+    }>("GET", `${this.basePath}/agents`);
+    return res.agents.map((a) => ({
+      id: a.userId,
+      name: a.user.name,
+      email: a.user.email,
+      role: a.role,
+      availability: a.availability,
+      createdAt: a.createdAt,
+    }));
   }
 
   // =========================================================================
   // Canned Responses
   // =========================================================================
 
+  // Canned responses are created, changed and deleted in the dashboard.
   async listCannedResponses(): Promise<CannedResponse[]> {
     return this.request("GET", `${this.basePath}/canned-responses`);
-  }
-
-  async createCannedResponse(data: { shortCode: string; content: string }): Promise<CannedResponse> {
-    return this.request("POST", `${this.basePath}/canned-responses`, data);
-  }
-
-  async updateCannedResponse(id: string, data: Partial<CannedResponse>): Promise<CannedResponse> {
-    return this.request("PATCH", `${this.basePath}/canned-responses/${id}`, data);
-  }
-
-  async deleteCannedResponse(id: string): Promise<void> {
-    return this.request("DELETE", `${this.basePath}/canned-responses/${id}`);
   }
 
   // =========================================================================
   // Automation Rules
   // =========================================================================
 
+  // Automation rules are changed and deleted in the dashboard.
   async listAutomationRules(): Promise<AutomationRule[]> {
     return this.request("GET", `${this.basePath}/automation-rules`);
   }
 
   async createAutomationRule(data: {
     name: string;
-    eventName: string;
-    conditions: unknown;
-    actions: unknown;
+    description?: string;
+    active?: boolean;
+    eventName: AutomationEvent;
+    conditions: AutomationCondition[];
+    actions: AutomationAction[];
   }): Promise<AutomationRule> {
     return this.request("POST", `${this.basePath}/automation-rules`, data);
-  }
-
-  async updateAutomationRule(ruleId: string, data: Partial<AutomationRule>): Promise<AutomationRule> {
-    return this.request("PATCH", `${this.basePath}/automation-rules/${ruleId}`, data);
-  }
-
-  async deleteAutomationRule(ruleId: string): Promise<void> {
-    return this.request("DELETE", `${this.basePath}/automation-rules/${ruleId}`);
   }
 
   // =========================================================================
@@ -324,7 +279,7 @@ export class Deskwoot {
   // =========================================================================
 
   // Webhooks are created, changed and deleted in the dashboard under
-  // Settings > Webhooks. An API token can list them.
+  // Settings > Webhooks. The API token of an administrator can list them.
   async listWebhooks(): Promise<Webhook[]> {
     return this.request("GET", `${this.basePath}/webhooks`);
   }
