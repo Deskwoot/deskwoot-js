@@ -1,0 +1,27 @@
+# Publishes the package to npm when a version tag (1.2.3) is pushed.
+# npm trusts this workflow of this repository (trusted publishing), so no npm token and no sign-in is needed.
+name: Publish
+
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: The tag is the version in package.json
+        run: test "$GITHUB_REF_NAME" = "$(node -p "require('./package.json').version")"
+      - run: npm ci
+      - run: npm test
+      - run: npm publish
